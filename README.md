@@ -60,7 +60,7 @@ Upload everything inside `_deploy` to your school homepage server.
 ## Customize quickly
 
 - Edit bio and contact links in `content.md` (the homepage also has initial HTML bio text)
-- Update publication items in `bibtex/yichuan_deng.bib`; use `selected={true}` for the homepage and `equal_contribution={3}` to mark the first three authors
+- Update publication items in `bibtex/yichuan_deng.bib`; use `selected={true}` for the homepage. Use `equal_contribution={3}` to mark the first three authors, or a comma-separated list such as `equal_contribution={1,2,3,6,7,8}` to mark specific authors by their positions in the author list.
 - Set `cat={Computer Vision}` (or any category name) to group papers on Full Publications. Category order follows first appearance in BibTeX; papers within each category are newest first. Missing/empty categories go under Other Publications. The `cat` field is omitted from copied citations.
 - Replace gallery images in `assets/gallery/`
 - Write each photo's location in the `description` string in `assets/gallery/gallery.json`, for example `"description": "Seattle, Washington, USA"`. Empty strings show no text. Locations appear below each homepage photo and slide with it during dragging, button navigation, and autoplay. They also appear below photos in Full Gallery and in the lightbox; filenames are not used as visible descriptions. Gallery regeneration preserves these hand-written descriptions. Autoplay advances every two seconds, and refresh randomizes the photo order once.

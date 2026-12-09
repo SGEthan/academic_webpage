@@ -1905,12 +1905,19 @@
     const authorNames = splitAndNormalizeAuthors(entry.authors);
     const hasEtAl = authorNames.some((a) => a.toLowerCase() === "et al.");
     const cleanNames = authorNames.filter((a) => a.toLowerCase() !== "et al.");
+    const equalContribution = entry.fields.equal_contribution || "0";
     const equalContributionCount = Math.min(
       cleanNames.length,
-      Math.max(0, Number.parseInt(entry.fields.equal_contribution || "0", 10) || 0)
+      Math.max(0, Number.parseInt(equalContribution, 10) || 0)
     );
+    const equalContributionIndices = equalContribution.includes(",")
+      ? equalContribution.split(",").map((position) => Number(position.trim()) - 1)
+      : Array.from({ length: equalContributionCount }, (_, index) => index);
+    const equalContributionAuthors = new Set(equalContributionIndices.filter(
+      (index) => Number.isInteger(index) && index >= 0 && index < cleanNames.length
+    ));
     const compactIndices = cleanNames.map((name, index) => index)
-      .filter((index) => index < Math.max(3, equalContributionCount) || isMyName(cleanNames[index]));
+      .filter((index) => index < 3 || equalContributionAuthors.has(index) || isMyName(cleanNames[index]));
     const canCollapse = cleanNames.length > 8 && compactIndices.length < cleanNames.length;
     const renderAuthors = (expanded) => {
       authors.replaceChildren();
@@ -1924,7 +1931,7 @@
           strong.textContent = name;
           authors.appendChild(strong);
         } else authors.append(name);
-        if (index < equalContributionCount) {
+        if (equalContributionAuthors.has(index)) {
           const marker = document.createElement("sup");
           marker.className = "equal-contribution-marker";
           marker.textContent = "*";
@@ -1955,7 +1962,7 @@
     }
 
     let contributionNote = null;
-    if (equalContributionCount > 0) {
+    if (equalContributionAuthors.size > 0) {
       contributionNote = document.createElement("p");
       contributionNote.className = "equal-contribution-note";
       contributionNote.textContent = "* Equal contribution";

@@ -83,7 +83,20 @@ const site = new Function("document", "window", "fetch", "CustomEvent", body + "
 
 const entries = site.parseBibtexEntries(readSource("bibtex/yichuan_deng.bib"));
 const selected = entries.filter(site.isSelectedEntry);
-assert(selected.length === 4, "All four selected publications must be retained");
+assert(selected.length === 5, "TAP3R and all four existing selected publications must appear");
+const tap3r = entries.find((entry) => entry.key === "tap3r2026");
+assert(selected[0] === tap3r, "TAP3R should lead the selected list");
+for (const compact of [false, true]) {
+  const paper = site.renderPublicationItem(tap3r, { compact });
+  assert(paper.querySelector("h3").textContent === "TAP3R: Temporal Annealing of Pacing for Recurrent 3D Reconstruction", "TAP3R must retain its complete title");
+  assert(paper.querySelector(".pub-meta").textContent === "arXiv 2026", "TAP3R must display its preprint status");
+  assert(paper.querySelector(".pub-authors").textContent === "Yichuan Deng*, Mohan Cao*, Xiuyuan Wu*, Wenqi Wang, Huayu Wang, Yuguang Li*, Zixuan Liu*, Linda Shapiro*", "TAP3R must retain author order and the six equal-contribution markers from the paper");
+  const links = paper.querySelector(".pub-links").querySelectorAll("a");
+  assert(links.map((link) => `${link.textContent}=${link.href}`).join("|") === "Paper=https://arxiv.org/pdf/2612.12180|Code=https://github.com/SGEthan/tap3r|Project=https://sgethan.github.io/research/tap3r/", "TAP3R must expose all three supplied links in both publication layouts");
+}
+const tap3rCitation = site.buildCiteBibtex(tap3r);
+assert(tap3rCitation.includes(tap3r.fields.author) && tap3rCitation.includes("journal={arXiv preprint arXiv:2612.12180}"), "TAP3R citation must include the full author list and arXiv identifier");
+assert(!/equal_contribution=|selected=|code=|project=/.test(tap3rCitation), "TAP3R citation should omit display metadata");
 const longEntry = entries.find((entry) => entry.authors.split(/\s+and\s+/i).length > 8);
 const card = site.renderPublicationItem(longEntry);
 const authors = card.querySelector(".pub-authors");
@@ -109,7 +122,7 @@ assert(entries.every((entry) => !site.buildCiteBibtex(entry).includes("cat=")), 
 
 const groups = site.groupPublicationsByCategory(entries);
 assert(groups.map((group) => group.category).join("|") === "Computer Vision|Language Models|Theory & ML", "Categories must follow BibTeX first appearance");
-assert(groups.map((group) => group.entries.length).join(",") === "1,1,6", "All eight papers must appear in their categories");
+assert(groups.map((group) => group.entries.length).join(",") === "2,1,6", "All nine papers and preprints must appear in their categories");
 assert(groups.every((group) => group.entries.every((entry, index) => index === 0 || group.entries[index - 1].year >= entry.year)), "Papers must be newest first within each category");
 const categoryFixtures = [
   { ...entries[0], year: 2022, fields: { cat: " Alpha " } },
@@ -128,7 +141,7 @@ site.renderGroupedPublications(groupedContainer, entries);
 assert(groupedContainer.querySelectorAll(".pub-category").length === 3, "Rendering should create three labeled category sections");
 assert(groupedContainer.querySelectorAll(".pub-item").length === entries.length, "Grouped rendering must retain every paper");
 assert(groupedContainer.querySelectorAll(".pub-item--compact").length === entries.length, "Full Publications should use compact rows for every paper");
-assert(groupedContainer.querySelectorAll(".pub-category-count").map((element) => element.textContent).join("|") === "1 paper|1 paper|6 papers", "Category counts should match the rendered papers");
+assert(groupedContainer.querySelectorAll(".pub-category-count").map((element) => element.textContent).join("|") === "2 papers|1 paper|6 papers", "Category counts should match the rendered papers");
 assert(groupedContainer.children.every((section) => section.getAttribute("aria-labelledby") === section.querySelector("h2").id), "Category headings should label each section accessibly");
 const categoryNotes = groupedContainer.querySelectorAll(".pub-category-note");
 assert(categoryNotes.length === 1, "Only Theory & ML should have an author-order/contribution note");
