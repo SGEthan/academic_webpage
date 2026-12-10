@@ -1802,6 +1802,12 @@
     "topic",
     "cat",
     "equal_contribution",
+    "preview",
+    "preview_alt",
+    "preview_source",
+    "preview_width",
+    "preview_height",
+    "demo",
     ...EXTRA_LINK_FIELDS,
     "url",
   ]);
@@ -1885,6 +1891,8 @@
   function renderPublicationItem(entry, { compact = false } = {}) {
     const article = document.createElement("article");
     article.className = compact ? "pub-item pub-item--compact" : "pub-item";
+    const content = entry.fields.preview ? document.createElement("div") : article;
+    if (entry.fields.preview) content.className = "pub-content";
 
     const tagsRow = document.createElement("div");
     tagsRow.className = "pub-tags";
@@ -2009,12 +2017,40 @@
       details.appendChild(tagsRow);
       if (contributionNote) details.appendChild(contributionNote);
       details.appendChild(links);
-      article.append(title, authorRow, details);
+      content.append(title, authorRow, details);
     } else {
-      article.append(tagsRow, title, authors);
-      if (authorsToggle) article.appendChild(authorsToggle);
-      if (contributionNote) article.appendChild(contributionNote);
-      article.appendChild(links);
+      content.append(tagsRow, title, authors);
+      if (authorsToggle) content.appendChild(authorsToggle);
+      if (contributionNote) content.appendChild(contributionNote);
+      content.appendChild(links);
+    }
+
+    if (entry.fields.preview) {
+      article.classList.add("pub-item--with-media");
+      const media = document.createElement("a");
+      media.className = "pub-media";
+      media.href = entry.fields.project || entry.fields.website || entry.fields.url;
+      media.target = "_blank";
+      media.rel = "noopener noreferrer";
+      media.setAttribute("aria-label", `View ${entry.title}`);
+      const image = document.createElement("img");
+      image.src = entry.fields.demo || entry.fields.preview;
+      image.alt = entry.fields.preview_alt || entry.title;
+      image.width = Number.parseInt(entry.fields.preview_width || "800", 10);
+      image.height = Number.parseInt(entry.fields.preview_height || "600", 10);
+      image.loading = "lazy";
+      image.decoding = "async";
+      if (entry.fields.demo) {
+        const picture = document.createElement("picture");
+        const still = document.createElement("source");
+        still.setAttribute("media", "(prefers-reduced-motion: reduce)");
+        still.srcset = entry.fields.preview;
+        picture.append(still, image);
+        media.appendChild(picture);
+      } else {
+        media.appendChild(image);
+      }
+      article.append(media, content);
     }
     return article;
   }

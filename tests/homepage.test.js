@@ -119,6 +119,25 @@ for (const compact of [false, true]) {
 assert(site.buildCiteBibtex(longEntry).includes(longEntry.fields.author), "Cite must retain the full author list");
 assert(!site.buildCiteBibtex(longEntry).includes("equal_contribution="), "Cite should omit site-only metadata");
 assert(entries.every((entry) => !site.buildCiteBibtex(entry).includes("cat=")), "Copied citations should omit category metadata");
+assert(entries.every((entry) => !/\b(?:preview\w*|demo)=/.test(site.buildCiteBibtex(entry))), "Copied citations must exclude image and demo metadata");
+for (const entry of entries) {
+  assert(entry.fields.preview && entry.fields.preview_alt && entry.fields.preview_source, "Every research item must have an accessible preview and a recorded source");
+  for (const compact of [false, true]) {
+    const item = site.renderPublicationItem(entry, { compact });
+    assert(item.children[0] === item.querySelector(".pub-media") && item.children[1] === item.querySelector(".pub-content"), "Research media must precede the details for the left-image, right-text layout");
+    assert(!item.querySelector("video"), "Research demos must render as animated images");
+    const image = item.querySelector("img");
+    assert(image && image.src === (entry.fields.demo || entry.fields.preview) && image.alt === entry.fields.preview_alt, "Research media must display the animation or static image with descriptive alt text");
+    assert(image.loading === "lazy" && item.querySelector(".pub-media").href === (entry.fields.project || entry.fields.url), "Research images must load lazily and open the project or paper");
+    if (entry.fields.demo) {
+      const still = item.querySelector("source");
+      assert(still && still.getAttribute("media") === "(prefers-reduced-motion: reduce)" && still.srcset === entry.fields.preview, "Reduced-motion users must receive a matching static frame");
+      assert(image.width === 640 && image.height === 480, "TAP3R must use the original reconstruction preview's aspect ratio");
+    }
+  }
+}
+const withoutPreview = { ...tap3r, fields: { ...tap3r.fields, preview: "" } };
+assert(!site.renderPublicationItem(withoutPreview).querySelector(".pub-media"), "Research entries without preview metadata must still render normally");
 
 const groups = site.groupPublicationsByCategory(entries);
 assert(groups.map((group) => group.category).join("|") === "Computer Vision|Language Models|Theory & ML", "Categories must follow BibTeX first appearance");
@@ -154,7 +173,8 @@ site.renderGroupedPublications(fixtureContainer, categoryFixtures);
 assert(fixtureContainer.querySelectorAll(".pub-category-note").length === 0, "Unrelated categories must not inherit the contribution note");
 
 const compactCard = site.renderPublicationItem(longEntry, { compact: true });
-assert(compactCard.children.length === 3 && compactCard.children[0].tagName === "h3", "Compact rows should contain title, authors, and combined details");
+const compactContent = compactCard.querySelector(".pub-content");
+assert(compactContent.children.length === 3 && compactContent.children[0].tagName === "h3", "Compact rows should retain title, authors, and combined details beside the image");
 assert(compactCard.querySelector("h3").textContent === longEntry.title, "Compact rows must retain the full paper title");
 const compactDetails = compactCard.querySelector(".pub-details");
 assert(compactDetails.querySelector(".pub-tags") && compactDetails.querySelector(".pub-links"), "Venue tags and links should share the compact details row");
@@ -163,7 +183,7 @@ const compactAuthorsToggle = compactCard.querySelector(".authors-toggle");
 compactAuthorsToggle.fire("click");
 assert(compactAuthorsToggle.getAttribute("aria-expanded") === "true" && !compactCard.querySelector(".pub-authors").textContent.includes("…"), "Author expansion must still work within compact rows");
 assert(compactCard.querySelector(".authors-toggle") === compactAuthorsToggle, "Expanding authors must not remove the inline toggle");
-assert(card.className === "pub-item", "Default/homepage rendering should keep the original card layout");
+assert(card.classList.contains("pub-item") && !card.classList.contains("pub-item--compact"), "Homepage rendering must use the expanded card layout");
 
 elements["contact-row"] = new Element();
 elements["profile-affiliation"] = new Element();

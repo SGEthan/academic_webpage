@@ -588,6 +588,40 @@ h1 {
   border-color: var(--accent);
 }
 
+.pub-item--with-media {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: center;
+  gap: 1.35rem;
+}
+
+.pub-content {
+  min-width: 0;
+}
+
+.pub-media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pub-media picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pub-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .pub-meta {
   margin: 0 0 0.5rem;
   display: inline-block;
@@ -702,6 +736,17 @@ button:focus-visible {
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
+}
+
+.pub-item--compact.pub-item--with-media {
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: 1.1rem;
+  padding-top: 0.8rem;
+  padding-bottom: 0.8rem;
+}
+
+.pub-item--compact .pub-media {
+  border-radius: 6px;
 }
 
 .pub-item--compact:last-child {
@@ -1918,6 +1963,21 @@ body[data-gallery-editable="false"] .gallery-arrange-controls {
 }
 
 @media (max-width: 560px) {
+  .pub-item--with-media {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+
+  .pub-item--compact.pub-item--with-media {
+    grid-template-columns: 90px minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+  }
+
+  .pub-item--compact .pub-media {
+    margin-top: 0.2rem;
+  }
+
   .hero-content,
   .hero-heading,
   .hero-about,
