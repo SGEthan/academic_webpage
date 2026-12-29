@@ -132,7 +132,8 @@
 
       event.preventDefault();
       window.history.replaceState(null, "", href);
-      scrollToHash(href, true);
+      if (target.hasAttribute("tabindex")) target.focus({ preventScroll: true });
+      scrollToHash(href, !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     });
 
     // Cross-page hash can be slightly off; do one gentle correction only if needed.
@@ -160,8 +161,8 @@
 
   function galleryLightboxSizes(item) {
     const ratio = item.width > 0 && item.height > 0 ? item.width / item.height : 1;
-    const heightLimit = `calc(82vh * ${ratio.toFixed(5)})`;
-    return `(max-width: 560px) min(calc(96vw - 1.6rem), ${heightLimit}), min(calc(1240px - 4.4rem), calc(96vw - 4.4rem), ${heightLimit})`;
+    const heightLimit = `calc((100vh - 8rem) * ${ratio.toFixed(5)})`;
+    return `(max-width: 700px) min(100vw, ${heightLimit}), min(calc(100vw - 9rem), ${heightLimit})`;
   }
 
   function configureGalleryImage(img, item, sizes) {
@@ -171,8 +172,8 @@
     }
     const srcset = galleryImageSrcset(item, 1600);
     if (srcset) {
-      img.srcset = srcset;
       img.sizes = sizes;
+      img.srcset = srcset;
     }
     // Set lazy loading, srcset, and sizes before src to avoid an unnecessary large request.
     img.src = srcset ? item.small || item.thumb || item.src : item.thumb || item.src;
@@ -190,26 +191,19 @@
     return typeof item.description === "string" ? item.description.trim() : "";
   }
 
-  function galleryPageImageSizes(span = 2) {
-    const breakpoints = [[560, 1], [760, 2], [980, 3], [1120, 4], [1280, 5], [1480, 6]];
-    const hints = breakpoints.map(([width, columns]) =>
-      `(max-width: ${width}px) calc(94vw * ${(Math.min(span, columns) / columns).toFixed(5)})`
-    );
-    hints.push(`calc(min(1700px, 94vw) * ${(Math.min(span, 7) / 7).toFixed(5)})`);
-    return hints.join(", ");
-  }
-
   function initGalleryLightbox() {
     const lightbox = document.getElementById("lightbox");
     const backdrop = lightbox?.querySelector(".lightbox-backdrop");
-    const imageEl = document.getElementById("lightbox-image");
     const captionEl = document.getElementById("lightbox-caption");
+    const positionEl = document.getElementById("lightbox-position");
     const closeBtn = document.getElementById("lightbox-close");
     const prevBtn = document.getElementById("lightbox-prev");
     const nextBtn = document.getElementById("lightbox-next");
 
-    if (!lightbox || !backdrop || !imageEl || !captionEl || !closeBtn || !prevBtn || !nextBtn) return null;
+    if (!lightbox || !backdrop || !captionEl || !closeBtn || !prevBtn || !nextBtn) return null;
 
+    const imageEl = document.createElement("img");
+    imageEl.id = "lightbox-image";
     let galleryItems = [];
 
     let currentIndex = 0;
@@ -228,7 +222,7 @@
           srcset: trigger.getAttribute("data-full-srcset") || "",
           width: Number(img?.getAttribute("width") || img?.naturalWidth || 0),
           height: Number(img?.getAttribute("height") || img?.naturalHeight || 0),
-          alt: img?.getAttribute("alt") || "",
+          alt: img?.getAttribute("alt") || description || "Gallery image",
           description,
         };
       });
@@ -239,10 +233,12 @@
     function renderLightbox(index) {
       const item = galleryItems[index];
       if (!item) return;
-      imageEl.srcset = item.srcset;
       imageEl.sizes = item.srcset ? galleryLightboxSizes(item) : "";
+      imageEl.srcset = item.srcset;
       imageEl.src = item.src;
       imageEl.alt = item.alt;
+      if (!imageEl.isConnected) nextBtn.before(imageEl);
+      if (positionEl) positionEl.textContent = `${index + 1} / ${galleryItems.length}`;
       captionEl.textContent = item.description;
       captionEl.hidden = !item.description;
       // Warm only neighboring images, at the same responsive size used in the viewer.
@@ -254,17 +250,17 @@
         const next = galleryItems[neighbor];
         const preload = new window.Image();
         preload.decoding = "async";
-        preload.srcset = next.srcset;
         preload.sizes = next.srcset ? galleryLightboxSizes(next) : "";
+        preload.srcset = next.srcset;
         preload.src = next.src;
         return preload;
       });
     }
 
-    function openLightbox(index) {
+    function openLightbox(index, opener = document.activeElement) {
       currentIndex = index;
       renderLightbox(currentIndex);
-      lastFocusedEl = document.activeElement;
+      lastFocusedEl = opener;
       lightbox.classList.add("is-open");
       lightbox.setAttribute("aria-hidden", "false");
       refreshBodyScrollLock();
@@ -274,11 +270,11 @@
     function closeLightbox() {
       adjacentPreloads = [];
       lightbox.classList.remove("is-open");
-      lightbox.setAttribute("aria-hidden", "true");
       refreshBodyScrollLock();
       if (lastFocusedEl && typeof lastFocusedEl.focus === "function") {
-        lastFocusedEl.focus();
+        lastFocusedEl.focus({ preventScroll: true });
       }
+      lightbox.setAttribute("aria-hidden", "true");
     }
 
     function showPrevious() {
@@ -300,13 +296,28 @@
       if (carouselCard && !carouselCard.classList.contains("is-active")) return;
       const index = Number.parseInt(trigger.getAttribute("data-gallery-index") || "-1", 10);
       if (index < 0) return;
-      openLightbox(index);
+      openLightbox(index, trigger);
     });
 
     prevBtn.addEventListener("click", showPrevious);
     nextBtn.addEventListener("click", showNext);
     closeBtn.addEventListener("click", closeLightbox);
     backdrop.addEventListener("click", closeLightbox);
+
+    let touchStart = null;
+    imageEl.addEventListener("touchstart", (event) => {
+      touchStart = event.touches.length === 1 ? event.touches[0] : null;
+    }, { passive: true });
+    imageEl.addEventListener("touchcancel", () => { touchStart = null; });
+    imageEl.addEventListener("touchend", (event) => {
+      if (!touchStart) return;
+      const dx = event.changedTouches[0].clientX - touchStart.clientX;
+      const dy = event.changedTouches[0].clientY - touchStart.clientY;
+      touchStart = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5 || window.visualViewport?.scale > 1) return;
+      if (dx < 0) showNext();
+      else showPrevious();
+    });
 
     document.addEventListener("keydown", (event) => {
       if (!lightbox.classList.contains("is-open")) return;
@@ -335,6 +346,7 @@
       // Shuffle once per page load; navigation and autoplay keep this order.
       const items = shuffleArray(await loadGalleryManifest());
 
+      if (!items.length) return showGalleryMessage(container, "No photos yet.");
       container.innerHTML = "";
       items.forEach((item) => {
         const figure = document.createElement("figure");
@@ -358,10 +370,10 @@
         };
         if (!item.width || !item.height) img.addEventListener("load", syncPreviewRatio, { once: true });
         img.alt = description || item.alt || item.caption || "Gallery image";
-        img.loading = container.children.length < 3 ? "eager" : "lazy";
+        img.loading = "lazy";
         img.decoding = "async";
         const ratio = item.width > 0 && item.height > 0 ? item.width / item.height : 1.6;
-        const carouselSizes = `(max-width: 560px) min(88vw, calc(min(58vw, 300px) * ${ratio.toFixed(5)})), (max-width: 900px) min(90vw, calc(min(48vw, 440px) * ${ratio.toFixed(5)})), min(1015px, 86.48vw, calc(clamp(300px, 43vw, 480px) * ${ratio.toFixed(5)}))`;
+        const carouselSizes = `(max-width: 560px) min(92vw, calc(52vw * ${ratio.toFixed(5)})), min(920px, 92vw, calc(clamp(300px, 41vw, 460px) * ${ratio.toFixed(5)}))`;
         configureGalleryImage(img, item, carouselSizes);
         if ((!item.width || !item.height) && img.complete) syncPreviewRatio();
         button.appendChild(img);
@@ -381,12 +393,17 @@
 
       galleryApi?.refresh?.();
     } catch (error) {
-      container.innerHTML = `
-        <figure class="gallery-card gallery-loading">
-          <figcaption>Failed to load gallery manifest. Run preview again to rebuild.</figcaption>
-        </figure>
-      `;
+      showGalleryMessage(container, "Photos couldn’t load. Refresh the page to try again.");
     }
+  }
+
+  function showGalleryMessage(container, message) {
+    container.innerHTML = "";
+    const status = document.createElement("p");
+    status.className = "gallery-loading";
+    status.setAttribute("role", "status");
+    status.textContent = message;
+    container.appendChild(status);
   }
 
   let galleryManifestPromise = null;
@@ -408,10 +425,13 @@
       const rawItems = await loadGalleryManifest();
       // Layout, image loading, and resizing reuse this one shuffled DOM order.
       const items = shuffleArray(rawItems);
+      const count = document.querySelector("#gallery-count");
+      if (count) count.textContent = `${items.length} ${items.length === 1 ? "photo" : "photos"}`;
+      if (!items.length) return showGalleryMessage(container, "No photos yet.");
       container.innerHTML = "";
       const validLayouts = new Set(["wide", "tall", "big"]);
 
-      items.forEach((item) => {
+      items.forEach((item, index) => {
         const figure = document.createElement("figure");
         figure.className = "gallery-card gallery-page-card";
         figure.dataset.itemId = item.src;
@@ -424,7 +444,8 @@
 
         const img = document.createElement("img");
         img.alt = galleryDescription(item) || item.alt || item.caption || "Gallery image";
-        img.loading = "lazy";
+        img.loading = index < 3 && window.location?.hash !== "#globe" ? "eager" : "lazy";
+        if (index === 0 && img.loading === "eager") img.fetchPriority = "high";
         img.decoding = "async";
         const setImageLayout = () => {
           const ratio = (item.width || img.naturalWidth || 1) / (item.height || img.naturalHeight || 1);
@@ -441,17 +462,15 @@
           figure.dataset.defaultSpan = spanToString(defaultSpan);
           figure.dataset.span = spanToString(defaultSpan);
         };
-        if (item.width > 0 && item.height > 0) setImageLayout();
-        const onImageReady = () => {
-          if (!item.width || !item.height) setImageLayout();
-          layoutGalleryGrid(container, { optimize: true });
-        };
-        img.addEventListener("load", onImageReady, { once: true });
-        configureGalleryImage(img, item, galleryPageImageSizes(Number(figure.dataset.defaultSpan) || 2));
-        if (img.complete && img.naturalWidth > 0) {
-          // Cached images can skip async load dispatch in some browsers.
-          onImageReady();
+        if (item.width > 0 && item.height > 0) {
+          setImageLayout();
+        } else {
+          img.addEventListener("load", () => {
+            setImageLayout();
+            layoutGalleryRows(container);
+          }, { once: true });
         }
+        configureGalleryImage(img, item, "(max-width: 560px) 92vw, (max-width: 980px) 55vw, min(42vw, 680px)");
         button.appendChild(img);
 
         figure.appendChild(button);
@@ -465,35 +484,99 @@
         container.appendChild(figure);
       });
 
-      window.requestAnimationFrame(() => layoutGalleryGrid(container, { optimize: true }));
-      window.setTimeout(() => layoutGalleryGrid(container, { optimize: true }), 80);
-      if (document.fonts?.ready) {
-        document.fonts.ready.then(() => layoutGalleryGrid(container, { optimize: true }));
-      }
-      if (!window.__galleryPageResizeBound) {
-        window.__galleryPageResizeBound = true;
-        let resizeTimer = null;
-        window.addEventListener("resize", () => {
-          if (resizeTimer) window.clearTimeout(resizeTimer);
-          resizeTimer = window.setTimeout(() => {
-            const grid = document.querySelector("[data-gallery-page]");
-            if (grid) layoutGalleryGrid(grid, { optimize: true });
-          }, 80);
-        });
-      }
+      const layout = () => layoutGalleryRows(container);
+      layout();
+      document.fonts?.ready.then(layout);
+      let scheduled = false;
+      window.addEventListener("resize", () => {
+        if (scheduled) return;
+        scheduled = true;
+        window.requestAnimationFrame(() => { scheduled = false; layout(); });
+      });
       galleryApi?.refresh?.();
     } catch (error) {
-      container.innerHTML = `
-        <figure class="gallery-card gallery-loading">
-          <figcaption>Failed to load gallery manifest. Run preview again to rebuild.</figcaption>
-        </figure>
-      `;
+      showGalleryMessage(container, "Photos couldn’t load. Refresh the page to try again.");
     }
   }
 
-  function layoutGalleryGrid(container, options = {}) {
+  // Choose contiguous groups that fill the width at similar heights. Looking
+  // ahead avoids a single giant portrait at the end of an otherwise dense grid.
+  function planPhotoRows(ratios, width, gap, border) {
+    const target = Math.min(width * 0.7, Math.max(260, width * 0.29), 390);
+    const cost = new Array(ratios.length + 1).fill(Infinity);
+    const rows = [];
+    cost[ratios.length] = 0;
+    for (let start = ratios.length - 1; start >= 0; start--) {
+      let sum = 0;
+      let narrowest = Infinity;
+      for (let end = start; end < ratios.length; end++) {
+        sum += ratios[end];
+        narrowest = Math.min(narrowest, ratios[end]);
+        const innerWidth = width - (end - start) * (gap + border) - border;
+        const height = innerWidth / sum;
+        // Keep room for the location under the narrowest portrait.
+        if (end > start && height * narrowest < Math.min(152, width * 0.44)) break;
+        const score = Math.log(height / target) ** 2 + cost[end + 1];
+        if (score < cost[start]) {
+          cost[start] = score;
+          rows[start] = { end, height };
+        }
+      }
+    }
+    return rows;
+  }
+
+  function layoutGalleryRows(container) {
+    if (!container || !container.clientWidth) return;
+    const cards = Array.from(container.querySelectorAll(".gallery-page-card"));
+    if (!cards.length) return;
+    const style = window.getComputedStyle(container);
+    const gap = parseFloat(style.columnGap) || 16;
+    const rowGap = parseFloat(style.rowGap) || gap;
+    const frame = window.getComputedStyle(cards[0]);
+    const borderX = (parseFloat(frame.borderLeftWidth) || 0) + (parseFloat(frame.borderRightWidth) || 0);
+    const borderY = (parseFloat(frame.borderTopWidth) || 0) + (parseFloat(frame.borderBottomWidth) || 0);
+    const ratios = cards.map((card) => Number(card.dataset.ratio) || 1);
+    const rows = planPhotoRows(ratios, container.clientWidth, gap, borderX);
+
+    // Batch size changes before measuring wrapped captions, including after a font swap.
+    const captions = [];
+    for (let start = 0; start < cards.length; start = rows[start].end + 1) {
+      const { end, height } = rows[start];
+      let left = 0;
+      for (let i = start; i <= end; i++) {
+        const card = cards[i];
+        const width = height * ratios[i];
+        card.style.width = `${width + borderX}px`;
+        card.style.left = `${left}px`;
+        card.querySelector(".gallery-trigger").style.height = `${height}px`;
+        const img = card.querySelector("img");
+        if (img.srcset) img.sizes = `${Math.ceil(width)}px`;
+        const caption = card.querySelector(".gallery-description");
+        if (caption) caption.style.width = `${width}px`;
+        captions.push(caption);
+        left += width + borderX + gap;
+      }
+    }
+    const captionHeights = captions.map((caption) => caption?.offsetHeight || 0);
+    let top = 0;
+    for (let start = 0; start < cards.length; start = rows[start].end + 1) {
+      const { end, height } = rows[start];
+      let tallest = 0;
+      for (let i = start; i <= end; i++) {
+        const cardHeight = height + borderY + captionHeights[i];
+        cards[i].style.top = `${top}px`;
+        cards[i].style.height = `${cardHeight}px`;
+        tallest = Math.max(tallest, cardHeight);
+      }
+      top += tallest + rowGap;
+    }
+    container.style.height = `${top - rowGap}px`;
+  }
+
+  // Manual arrangement uses explicit column spans instead of justified rows.
+  function layoutGalleryGrid(container) {
     if (!container) return;
-    const { optimize = false, randomize = false } = options;
     const styles = window.getComputedStyle(container);
     const gap = Number.parseFloat(styles.columnGap || styles.gap || "16") || 16;
     const containerWidth = container.clientWidth;
@@ -512,7 +595,7 @@
       return isReady;
     });
 
-    const pendingBase = readyCards.map((card) => {
+    const pending = readyCards.map((card) => {
       const ratio = Number.parseFloat(card.dataset.ratio || "1") || 1;
       const desiredSpan = normalizeSpan(card.dataset.span || card.dataset.defaultSpan, normalizeSpan(card.dataset.defaultSpan, 2));
       const span = Math.max(MIN_CARD_SPAN, Math.min(desiredSpan, columns));
@@ -528,83 +611,33 @@
       const description = card.querySelector(".gallery-description");
       if (description) description.style.width = `${Math.max(0, width - borderX)}px`;
       const height = imageHeight + (description?.offsetHeight || 0) + borderY;
-      const rand = Number.parseFloat(card.dataset.rand || "0") || 0;
-      return { card, span, width, height, rand };
+      return { card, span, width, height };
     });
 
-    const pending = randomize ? pendingBase.slice().sort((a, b) => a.rand - b.rand) : pendingBase.slice();
-
-    if (!optimize) {
-      // Stable placement by current DOM order. Used in interactive drag mode.
-      pending.forEach((item) => {
-        let bestStartCol = 0;
-        let bestTop = Number.POSITIVE_INFINITY;
-        const occupiedCols = Math.max(1, Math.ceil(item.span));
-        const maxStartCol = Math.max(0, columns - occupiedCols);
-        for (let startCol = 0; startCol <= maxStartCol; startCol += 1) {
-          const top = Math.max(...heights.slice(startCol, startCol + occupiedCols));
-          if (top < bestTop) {
-            bestTop = top;
-            bestStartCol = startCol;
-          }
+    // Stable placement by current DOM order. Used in interactive drag mode.
+    pending.forEach((item) => {
+      let bestStartCol = 0;
+      let bestTop = Number.POSITIVE_INFINITY;
+      const occupiedCols = Math.max(1, Math.ceil(item.span));
+      const maxStartCol = Math.max(0, columns - occupiedCols);
+      for (let startCol = 0; startCol <= maxStartCol; startCol += 1) {
+        const top = Math.max(...heights.slice(startCol, startCol + occupiedCols));
+        if (top < bestTop) {
+          bestTop = top;
+          bestStartCol = startCol;
         }
+      }
 
-        const left = bestStartCol * (colWidth + gap);
-        item.card.style.position = "absolute";
-        item.card.style.left = `${left}px`;
-        item.card.style.top = `${bestTop}px`;
-        item.card.style.width = `${item.width}px`;
-        item.card.style.height = `${item.height}px`;
+      const left = bestStartCol * (colWidth + gap);
+      item.card.style.position = "absolute";
+      item.card.style.left = `${left}px`;
+      item.card.style.top = `${bestTop}px`;
+      item.card.style.width = `${item.width}px`;
+      item.card.style.height = `${item.height}px`;
 
-        const nextHeight = bestTop + item.height + gap;
-        for (let i = bestStartCol; i < bestStartCol + occupiedCols; i += 1) heights[i] = nextHeight;
-      });
-    } else {
-      // Randomized item order + compact local best-fit placement.
-      pending.forEach((item) => {
-        const occupiedCols = Math.max(1, Math.ceil(item.span));
-        const maxStartCol = Math.max(0, columns - occupiedCols);
-        let bestStartCol = 0;
-        let bestTop = 0;
-        let bestScore = Number.POSITIVE_INFINITY;
-        let bestHeights = heights.slice();
-
-        for (let startCol = 0; startCol <= maxStartCol; startCol += 1) {
-          const top = Math.max(...heights.slice(startCol, startCol + occupiedCols));
-          const nextHeight = top + item.height + gap;
-          const newHeights = heights.slice();
-          for (let i = startCol; i < startCol + occupiedCols; i += 1) newHeights[i] = nextHeight;
-
-          const maxH = Math.max(...newHeights);
-          const minH = Math.min(...newHeights);
-          const spread = maxH - minH;
-          const leftAvg =
-            newHeights.slice(0, Math.floor(columns / 2)).reduce((sum, v) => sum + v, 0) /
-            Math.max(1, Math.floor(columns / 2));
-          const rightAvg =
-            newHeights.slice(Math.ceil(columns / 2)).reduce((sum, v) => sum + v, 0) /
-            Math.max(1, columns - Math.ceil(columns / 2));
-          const lrBalance = Math.abs(leftAvg - rightAvg);
-          const edgePenalty = Math.abs(startCol - (maxStartCol / 2)) * 0.15;
-
-          const score = maxH * 1.0 + spread * 0.46 + lrBalance * 0.28 + edgePenalty;
-          if (score < bestScore - 0.0001) {
-            bestScore = score;
-            bestStartCol = startCol;
-            bestTop = top;
-            bestHeights = newHeights;
-          }
-        }
-
-        const left = bestStartCol * (colWidth + gap);
-        item.card.style.position = "absolute";
-        item.card.style.left = `${left}px`;
-        item.card.style.top = `${bestTop}px`;
-        item.card.style.width = `${item.width}px`;
-        item.card.style.height = `${item.height}px`;
-        for (let i = 0; i < heights.length; i += 1) heights[i] = bestHeights[i];
-      });
-    }
+      const nextHeight = bestTop + item.height + gap;
+      for (let i = bestStartCol; i < bestStartCol + occupiedCols; i += 1) heights[i] = nextHeight;
+    });
 
     const maxHeight = Math.max(...heights, 0);
     container.style.height = `${Math.max(0, maxHeight - gap)}px`;
@@ -651,9 +684,49 @@
     const copy = JSON.parse(JSON.stringify(style));
     copy.projection = { type: "globe" };
     copy.transition = { duration: 0, delay: 0 };
+    // Labels close to the limb can extend past the sphere. Reveal them only
+    // once the user has zoomed in far enough to read the regional map.
+    copy.layers = copy.layers.filter((layer) => layer.type !== "symbol" || (layer.maxzoom ?? 24) > 5.5);
     copy.layers.forEach((layer) => {
+      if (layer.type === "symbol") layer.minzoom = Math.max(layer.minzoom || 0, 5.5);
       if (layer.type === "background") layer.paint["background-color"] = dark ? "#252b3b" : "#faf9fd";
       if (layer.id === "water") layer.paint["fill-color"] = dark ? "#151a29" : "#e6e4ef";
+      if (dark && layer.type === "symbol" && layer.layout?.["text-field"]) {
+        layer.paint = { ...layer.paint, "text-color": "#d4dbef", "text-halo-color": "#151a29" };
+      }
+    });
+    // GIBS uses WMTS matrix / row / column. Keep the detailed vector map
+    // underneath so the globe can ease into street maps as the user zooms.
+    const dataset = dark ? "VIIRS_CityLights_2012" : "BlueMarble_ShadedRelief_Bathymetry";
+    copy.sources["earth-imagery"] = {
+      type: "raster",
+      tiles: [`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${dataset}/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg`],
+      tileSize: 256,
+      maxzoom: 8,
+      attribution: dark
+        ? '<a href="https://science.nasa.gov/earth/earth-observatory/night-lights-2012-the-black-marble-79803/">NASA/NOAA VIIRS</a>'
+        : '<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA Blue Marble</a>',
+    };
+    copy.layers.push({
+      id: "earth-imagery",
+      type: "raster",
+      source: "earth-imagery",
+      maxzoom: 6,
+      paint: {
+        "raster-opacity": ["interpolate", ["linear"], ["zoom"], 4.75, 1, 6, 0],
+        "raster-brightness-min": dark ? 0.035 : 0.055,
+        "raster-saturation": dark ? -0.14 : 0.1,
+        "raster-contrast": dark ? 0 : -0.12,
+      },
+    });
+    // Separate deep water from the land without losing the ocean relief.
+    const water = copy.layers.find((layer) => layer.id === "water" && layer.type === "fill");
+    if (water) copy.layers.push({
+      ...water, id: "earth-ocean", maxzoom: 6,
+      paint: {
+        "fill-color": dark ? "#234c8b" : "#1769af",
+        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, dark ? 0.16 : 0.26, 5.5, 0],
+      },
     });
     return copy;
   }
@@ -745,11 +818,17 @@
     let selectedPhoto = null, activeMarkerKey = null, photoPopup = null, popupOrigin = null, resizePhotoPreview = null;
     let styleRevision = 0, currentDark = isDark();
     let loadTimeout = null, clickRevision = 0;
+    let lastOverviewZoom = null;
     const overviewZoom = () => {
       const bounds = stage.getBoundingClientRect();
-      return Math.log2(Math.max(240, Math.min(bounds.width, bounds.height)) / 512) + 1.2;
+      // The attribution wraps on narrow screens. Leave room below the horizon.
+      const size = Math.min(bounds.width, bounds.height - (bounds.width < 520 ? 96 : 40));
+      return Math.log2(Math.max(240, size) / 512) + 1.45;
     };
-    const overviewCenter = located.length ? [galleryCoordinates(located[0])[1], 25] : [0, 20];
+    const overviewCenter = located.length ? [
+      galleryCoordinates(located[0])[1],
+      Math.max(-42, Math.min(42, located.reduce((sum, item) => sum + galleryCoordinates(item)[0], 0) / located.length)),
+    ] : [0, 20];
     const showMessage = (text, canRetry = false) => {
       message.textContent = text; message.hidden = !text; retry.hidden = !canRetry;
     };
@@ -844,15 +923,25 @@
           width: image.complete ? image.naturalWidth : 0,
           height: image.complete ? image.naturalHeight : 0,
         };
+        const attributionHeight = container.querySelector(".maplibregl-ctrl-attrib")?.offsetHeight || 24;
+        const bottom = attributionHeight + 20;
         const size = galleryPhotoPreviewSize(dimensions, {
           width: Math.max(1, Math.min(320, bounds.width - 48, (window.innerWidth || bounds.width) - 48)),
-          height: Math.max(1, Math.min(320, bounds.height - 120, (window.innerHeight || bounds.height) * 0.45)),
+          height: Math.max(1, Math.min(320, bounds.height - bottom - 128, (window.innerHeight || bounds.height) * 0.45)),
         });
         // Size the card itself, not just the image inside a fixed-width landscape frame.
         card.style.width = `${size.width}px`;
         image.style.height = `${size.height}px`;
         image.sizes = `${Math.ceil(size.width)}px`;
-        photoPopup?.setLngLat(info.coordinates);
+        if (!photoPopup) return;
+        // Center on the marker, then move just enough to keep the full caption
+        // and navigation within the map, clear of the attribution.
+        const frame = photoPopup.getElement();
+        const point = map.project(info.coordinates);
+        const halfWidth = frame.offsetWidth / 2, halfHeight = frame.offsetHeight / 2;
+        const x = Math.max(halfWidth + 8, Math.min(point.x, bounds.width - halfWidth - 8));
+        const y = Math.max(halfHeight + 8, Math.min(point.y, bounds.height - halfHeight - bottom));
+        photoPopup.setOffset([x - point.x, y - point.y]);
       };
       resizePhotoPreview = resizePreview;
       const renderPhoto = () => {
@@ -880,9 +969,8 @@
       renderPhoto();
       // Native anchoring keeps the enlarged image attached to its location, not a sidebar or full-screen modal.
       const popup = new maplibre.Popup({ className: "gallery-globe-popup", closeButton: false,
-        closeOnClick: false, closeOnMove: true, focusAfterOpen: true, maxWidth: "none",
-        offset: 12, subpixelPositioning: true, locationOccludedOpacity: 0,
-        padding: { top: 12, right: 12, bottom: 28, left: 12 } });
+        closeOnClick: false, closeOnMove: true, focusAfterOpen: false, maxWidth: "none",
+        anchor: "center", subpixelPositioning: true, locationOccludedOpacity: 0 });
       photoPopup = popup;
       popup.on("close", () => {
         if (photoPopup !== popup) return;
@@ -890,16 +978,18 @@
         highlightPhoto();
       });
       popup.setLngLat(info.coordinates).setDOMContent(card).addTo(map);
+      resizePreview();
+      close.focus({ preventScroll: true });
       image.addEventListener("load", () => { if (photoPopup === popup) resizePreview(); });
     };
     if (!located.length) {
       stage.hidden = true;
-      get("globe-hint").textContent = "No photos have GPS coordinates yet. You can still browse them in Gallery.";
+      get("globe-hint").textContent = "No photos have GPS coordinates yet. You can still browse them in Photos.";
     }
 
     const addPhotoLayers = () => {
       if (!map.getSource("gallery-photos")) map.addSource("gallery-photos", {
-        type: "geojson", data: geojson, maxzoom: 19, cluster: true, clusterRadius: 44, clusterMaxZoom: 18,
+        type: "geojson", data: geojson, maxzoom: 19, cluster: true, clusterRadius: 50, clusterMaxZoom: 18,
         clusterProperties: { cover_id: ["min", ["get", "photo_id"]] },
       });
       // Keep the source active, but render the actual photo cards as HTML markers.
@@ -922,7 +1012,7 @@
         const photos = leaves.map((leaf) => items[leaf.properties.photo_id]).filter(Boolean);
         photos.sort((a, b) => items.indexOf(a) - items.indexOf(b));
         openPhotoPopup(photos, info, info.item);
-      } catch (_) { showMessage("That photo group could not open. Please try again, or browse Gallery."); }
+      } catch (_) { showMessage("That photo group could not open. Try again or switch to Photos."); }
     };
     const onPhotoClick = (info) => {
       const item = info.item;
@@ -944,6 +1034,7 @@
           button.setAttribute("data-cluster", String(info.clustered));
           button.setAttribute("data-photo-id", String(info.photoId));
           const image = document.createElement("img");
+          image.width = image.height = 52;
           image.src = info.item.small || info.item.thumb || info.item.src;
           image.alt = ""; image.decoding = "async";
           button.appendChild(image);
@@ -976,7 +1067,17 @@
       });
       highlightPhoto();
     };
-    const resize = () => { if (map && !panel.hidden && !contextLost) { map.resize(); resizePhotoPreview?.(); syncAnimation(); } };
+    const resize = () => {
+      if (!map || panel.hidden || contextLost) return;
+      const wasOverview = Math.abs(map.getZoom() - lastOverviewZoom) < 0.01;
+      map.resize();
+      lastOverviewZoom = overviewZoom();
+      if (wasOverview && !photoPopup && Math.abs(lastOverviewZoom - map.getZoom()) > 0.01) {
+        map.jumpTo({ zoom: lastOverviewZoom });
+      }
+      resizePhotoPreview?.();
+      syncAnimation();
+    };
     const ensureGlobe = () => {
       if (map) { resize(); syncAnimation(); return Promise.resolve(); }
       if (pending) return pending;
@@ -989,9 +1090,10 @@
           const [library, style] = await Promise.all([loadLibrary(), loadBasemap(currentDark)]);
           if (panel.hidden || disposed) return;
           maplibre = library;
+          lastOverviewZoom = overviewZoom();
           map = new maplibre.Map({
             container, style: galleryGlobeStyle(style, currentDark),
-            center: overviewCenter, zoom: overviewZoom(), minZoom: -1, maxZoom: 19,
+            center: overviewCenter, zoom: lastOverviewZoom, minZoom: -1, maxZoom: 19,
             pitch: 0, bearing: 0, maxPitch: 60, cooperativeGestures: true,
             renderWorldCopies: false, attributionControl: false,
             pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
@@ -1001,15 +1103,24 @@
           map.on("style.load", () => {
             map.setProjection({ type: "globe" });
             addPhotoLayers();
-            map.setSky({ "sky-color": currentDark ? "#0f1117" : "#ffffff",
-              "horizon-color": currentDark ? "#312441" : "#e8e2f2",
-              "fog-color": currentDark ? "#151a29" : "#ffffff", "atmosphere-blend": 0.15 });
+            const sky = currentDark ? "#101b30" : "#eaf0f6";
+            map.setSky({ "sky-color": sky,
+              "horizon-color": currentDark ? "#396489" : "#adcfe6",
+              "fog-color": sky,
+              "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 2, 0.65, 5, 0] });
             panel.setAttribute("aria-busy", "false");
           });
           map.on("load", () => {
             window.clearTimeout(loadTimeout); showMessage(""); syncAnimation();
           });
-          map.on("error", () => {
+          map.on("error", (event) => {
+            // An unavailable imagery server should still leave a usable map.
+            if (event.sourceId === "earth-imagery") {
+              if (map.getLayer("earth-ocean")) map.removeLayer("earth-ocean");
+              if (map.getLayer("earth-imagery")) map.removeLayer("earth-imagery");
+              if (map.getSource("earth-imagery")) map.removeSource("earth-imagery");
+              return;
+            }
             showMessage("Some map details could not load. Photos are still available; retry to reload the map.", true);
             panel.setAttribute("aria-busy", "false");
           });
@@ -1039,12 +1150,16 @@
           map = null; ready = false;
           setControls(false);
           panel.setAttribute("aria-busy", "false");
-          showMessage("The globe could not load. You can still explore the photos here or in Gallery.", true);
+          showMessage("The globe could not load. Try again or switch to Photos.", true);
         } finally { pending = null; }
       })();
       return pending;
     };
     const selectView = async (showGlobe) => {
+      if (window.history && window.location.protocol !== "file:") {
+        const { pathname, search } = window.location;
+        window.history.replaceState(null, "", pathname + search + (showGlobe ? "#globe" : ""));
+      }
       gridTab.setAttribute("aria-selected", String(!showGlobe));
       globeTab.setAttribute("aria-selected", String(showGlobe));
       gridTab.tabIndex = showGlobe ? -1 : 0; globeTab.tabIndex = showGlobe ? 0 : -1;
@@ -1052,7 +1167,7 @@
       if (!showGlobe) { closePhotoPopup(); if (map) map.stop(); }
       syncAnimation();
       if (showGlobe) await ensureGlobe();
-      else window.requestAnimationFrame(() => layoutGalleryGrid(document.querySelector("[data-gallery-page]"), { optimize: true }));
+      else window.requestAnimationFrame(() => layoutGalleryRows(document.querySelector("[data-gallery-page]")));
     };
     gridTab.addEventListener("click", () => selectView(false));
     globeTab.addEventListener("click", () => selectView(true));
@@ -1533,7 +1648,7 @@
 
       function updateButton() {
         const paused = userPaused || focusPaused;
-        if (autoplayIcon) autoplayIcon.textContent = paused ? "▶" : "Ⅱ";
+        if (autoplayIcon) autoplayIcon.setAttribute("d", paused ? "M7 4.5 19 12 7 19.5Z" : "M8 5v14M16 5v14");
         const label = paused ? "Start automatic slideshow" : "Pause automatic slideshow";
         autoplayBtn.setAttribute("aria-label", label);
         autoplayBtn.title = label;

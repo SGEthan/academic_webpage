@@ -90,7 +90,7 @@ async function loadPage(fullGallery, randomValue) {
     if (fullGallery && description) {
       assert(caption && caption.textContent === description, "Full Gallery should show descriptions as plain text below the photo");
       const imageHeight = Number.parseFloat(trigger.style.height);
-      assert(Math.abs(Number.parseFloat(card.style.height) - imageHeight - caption.offsetHeight - 2) < 0.001, "Masonry height must include the caption and borders without cropping the image");
+      assert(Math.abs(Number.parseFloat(card.style.height) - imageHeight - caption.offsetHeight - 2) < 0.001, "Card height must include the caption and borders without cropping the image");
     }
   });
   if (fullGallery) {
@@ -103,10 +103,26 @@ async function loadPage(fullGallery, randomValue) {
         const captionHeight = card.querySelector(".gallery-description")?.offsetHeight || 0;
         assert(Math.abs(imageHeight - (width - 2) / Number(card.dataset.ratio)) < 0.001, "Image frames must preserve the original aspect ratio at every width");
         assert(Math.abs(height - imageHeight - captionHeight - 2) < 0.001, "All wrapped text must fit inside the card");
-        return { left: Number.parseFloat(card.style.left), top: Number.parseFloat(card.style.top), width, height };
+        assert(card.querySelector("img").sizes === Math.ceil(width - 2) + "px", "Responsive image selection must use the actual frame width");
+        return { left: Number.parseFloat(card.style.left), top: Number.parseFloat(card.style.top), width, height, imageHeight };
+      });
+      const rows = new Map();
+      rects.forEach((rect) => {
+        if (!rows.has(rect.top)) rows.set(rect.top, []);
+        rows.get(rect.top).push(rect);
+      });
+      if (container.clientWidth >= 680) assert(rows.size < rects.length, "Tablet and desktop galleries should group photos");
+      rows.forEach((row) => {
+        let left = 0;
+        row.forEach((rect) => {
+          assert(Math.abs(rect.left - left) < 0.001, "Photos should read left to right with a consistent gutter");
+          assert(Math.abs(row[0].imageHeight - rect.imageHeight) < 0.001, "Images in a row must share both edges");
+          left += rect.width + 16;
+        });
+        assert(Math.abs(left - 16 - container.clientWidth) < 0.001, "Even the final row should fill the gallery");
       });
       rects.forEach((a, i) => rects.slice(i + 1).forEach((b) => {
-        assert(!(a.left < b.left + b.width - 0.001 && b.left < a.left + a.width - 0.001 && a.top < b.top + b.height - 0.001 && b.top < a.top + a.height - 0.001), "Caption-aware masonry cards must not overlap");
+        assert(!(a.left < b.left + b.width - 0.001 && b.left < a.left + a.width - 0.001 && a.top < b.top + b.height - 0.001 && b.top < a.top + a.height - 0.001), "Photos and captions must not overlap");
       }));
     };
     assertLayout();
@@ -115,7 +131,7 @@ async function loadPage(fullGallery, randomValue) {
     container.querySelectorAll("img").forEach((img) => img.fire("load"));
     (listeners.resize || []).forEach((handler) => handler());
     assert(positions() === initialPositions, "Image loads and same-size relayout must not reshuffle visual positions");
-    for (const width of [320, 390, 760, 980]) {
+    for (const width of [320, 390, 560, 760, 980, 1440, 1600]) {
       windowStub.innerWidth = width;
       container.clientWidth = width * 0.92;
       (listeners.resize || []).forEach((handler) => handler());
@@ -133,5 +149,5 @@ async function loadPage(fullGallery, randomValue) {
     const refreshedLoad = await loadPage(fullGallery, 0.999);
     assert(firstLoad !== refreshedLoad, "A fresh page load must use new random choices");
   }
-  log("PASS: per-refresh shuffle, physically attached slide captions, photo/description pairing, uncropped caption-aware masonry, empty-caption handling, and stable relayout");
+  log("PASS: per-refresh shuffle, attached slide captions, uncropped justified rows, responsive image sizes, wrapped and empty captions, and stable relayout");
 })().catch((error) => { log(error.stack || error); throw error; });

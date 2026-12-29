@@ -15,9 +15,10 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=0685fbb9a8a5" />
+    <link rel="stylesheet" href="styles.css?v=482a24f84a37" />
   </head>
-  <body>
+  <body class="gallery-page">
+    <a class="gallery-skip" href="#gallery-views">Skip to photos</a>
     <header class="site-header">
       <div class="container nav-wrap">
         <a class="logo" href="index.html">Yichuan Deng</a>
@@ -25,7 +26,7 @@
           <nav aria-label="Main navigation">
             <a href="index.html#about">About</a>
             <a href="index.html#publications">Research</a>
-            <a href="index.html#gallery">Gallery</a>
+            <a href="index.html#gallery" aria-current="location">Gallery</a>
           </nav>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
             Auto
@@ -34,22 +35,29 @@
       </div>
     </header>
 
-    <main>
+    <main id="gallery-views" tabindex="-1">
       <section class="section container gallery-page-section">
-        <div class="section-title">
-          <h2>Full Gallery</h2>
-          <p>A full collection of photos. Click any image to preview.</p>
-          <a class="view-all-btn" href="index.html#gallery">← Back to Homepage Gallery</a>
-        </div>
         <div class="gallery-views">
-          <div class="gallery-view-tabs" role="tablist" aria-label="Gallery view">
-            <button class="gallery-view-tab" id="gallery-grid-tab" type="button" role="tab" aria-selected="true" aria-controls="gallery-grid-panel">Gallery</button>
-            <button class="gallery-view-tab" id="gallery-globe-tab" type="button" role="tab" aria-selected="false" aria-controls="gallery-globe-panel" tabindex="-1" disabled>Globe</button>
+          <div class="gallery-heading">
+            <div class="gallery-title">
+              <h1>Gallery</h1>
+              <span id="gallery-count"></span>
+            </div>
+            <div class="gallery-view-tabs" role="tablist" aria-label="Gallery view">
+              <button class="gallery-view-tab" id="gallery-grid-tab" type="button" role="tab" aria-selected="true" aria-controls="gallery-grid-panel">
+                <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+                Photos
+              </button>
+              <button class="gallery-view-tab" id="gallery-globe-tab" type="button" role="tab" aria-selected="false" aria-controls="gallery-globe-panel" tabindex="-1" disabled>
+                <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg>
+                Globe
+              </button>
+            </div>
           </div>
           <div id="gallery-grid-panel" role="tabpanel" aria-labelledby="gallery-grid-tab">
             <div class="gallery-page-grid" data-gallery-page>
               <figure class="gallery-card gallery-loading">
-                <figcaption>Loading gallery...</figcaption>
+                <figcaption role="status">Loading photos…</figcaption>
               </figure>
             </div>
           </div>
@@ -64,7 +72,7 @@
                   </div>
                 </div>
                 <div class="gallery-globe-controls">
-                  <p id="gallery-globe-hint">Click a photo to expand · Drag to explore · + / − to zoom</p>
+                  <p id="gallery-globe-hint">Drag to explore or select a photo to enlarge it.</p>
                   <button class="gallery-globe-action" id="gallery-globe-reset" type="button" disabled>Overview</button>
                   <button class="gallery-globe-action" id="gallery-globe-rotate" type="button" aria-pressed="true" disabled>Pause rotation</button>
                 </div>
@@ -80,10 +88,16 @@
     <div class="lightbox" id="lightbox" aria-hidden="true">
       <div class="lightbox-backdrop" data-close="true"></div>
       <div class="lightbox-content" role="dialog" aria-modal="true" aria-label="Gallery image viewer">
-        <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image viewer">×</button>
-        <button class="lightbox-nav lightbox-prev" id="lightbox-prev" type="button" aria-label="Previous image">‹</button>
-        <img id="lightbox-image" src="" alt="" />
-        <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Next image">›</button>
+        <span id="lightbox-position" aria-hidden="true"></span>
+        <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image viewer">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+        </button>
+        <button class="lightbox-nav lightbox-prev" id="lightbox-prev" type="button" aria-label="Previous image">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+        </button>
+        <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Next image">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+        </button>
         <p id="lightbox-caption" aria-live="polite" aria-atomic="true" hidden></p>
       </div>
     </div>
@@ -94,6 +108,6 @@
         <a href="index.html#top">Back to home</a>
       </div>
     </footer>
-    <script src="script.js?v=783877be05ee"></script>
+    <script src="script.js?v=fb3def92fdbc"></script>
   </body>
 </html>

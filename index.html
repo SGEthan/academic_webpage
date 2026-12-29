@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=0685fbb9a8a5" />
+    <link rel="stylesheet" href="styles.css?v=482a24f84a37" />
   </head>
   <body>
     <header class="site-header">
@@ -96,45 +96,52 @@
       </section>
 
       <section class="section container" id="gallery">
-        <div class="section-title">
-          <h2>Gallery Preview</h2>
-          <p>A few moments from behind the camera. Drag or swipe to explore.</p>
+        <div class="gallery-heading">
+          <h2>Gallery</h2>
+          <a class="gallery-link" href="gallery.html">Full Gallery
+            <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+          </a>
         </div>
         <div class="gallery-carousel" role="region" aria-label="Photography highlights" aria-roledescription="carousel">
+          <div class="gallery-viewport" tabindex="0" role="group" aria-label="Photos. Use left and right arrow keys to navigate.">
+            <div class="gallery-track" id="auto-gallery" data-gallery-auto>
+              <figure class="gallery-card gallery-loading">
+                <figcaption role="status">Loading photos…</figcaption>
+              </figure>
+            </div>
+          </div>
           <div class="gallery-controls">
-            <button class="gallery-page-btn gallery-autoplay-btn" id="gallery-autoplay" type="button" aria-label="Pause automatic slideshow" title="Pause automatic slideshow">
-              <span id="gallery-autoplay-icon" aria-hidden="true">Ⅱ</span>
-            </button>
-            <button class="gallery-page-btn" id="gallery-prev" type="button" aria-label="Previous photo">
-              <span aria-hidden="true">←</span>
-            </button>
             <div class="gallery-position" id="gallery-position" aria-live="off" aria-atomic="true">
               <span class="gallery-counter"><span id="gallery-current">01</span> / <span id="gallery-total">00</span></span>
               <span class="gallery-progress" aria-hidden="true"><span id="gallery-progress-fill"></span></span>
             </div>
+            <button class="gallery-page-btn" id="gallery-prev" type="button" aria-label="Previous photo">
+              <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+            </button>
+            <button class="gallery-page-btn" id="gallery-autoplay" type="button" aria-label="Pause automatic slideshow" title="Pause automatic slideshow">
+              <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path id="gallery-autoplay-icon" d="M8 5v14M16 5v14"/></svg>
+            </button>
             <button class="gallery-page-btn" id="gallery-next" type="button" aria-label="Next photo">
-              <span aria-hidden="true">→</span>
+              <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
             </button>
           </div>
-          <div class="gallery-viewport" tabindex="0" aria-label="Photos. Use left and right arrow keys to navigate.">
-            <div class="gallery-track" id="auto-gallery" data-gallery-auto>
-              <figure class="gallery-card gallery-loading">
-                <figcaption>Loading gallery...</figcaption>
-              </figure>
-            </div>
-          </div>
         </div>
-        <a class="view-all-btn" href="gallery.html">Open Full Gallery →</a>
       </section>
     </main>
 
     <div class="lightbox" id="lightbox" aria-hidden="true">
       <div class="lightbox-backdrop" data-close="true"></div>
       <div class="lightbox-content" role="dialog" aria-modal="true" aria-label="Gallery image viewer">
-        <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image viewer">×</button>
-        <button class="lightbox-nav lightbox-prev" id="lightbox-prev" type="button" aria-label="Previous image">‹</button>
-        <img id="lightbox-image" src="" alt="" />
-        <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Next image">›</button>
+        <span id="lightbox-position" aria-hidden="true"></span>
+        <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image viewer">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+        </button>
+        <button class="lightbox-nav lightbox-prev" id="lightbox-prev" type="button" aria-label="Previous image">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+        </button>
+        <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Next image">
+          <svg class="gallery-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+        </button>
         <p id="lightbox-caption" aria-live="polite" aria-atomic="true" hidden></p>
       </div>
     </div>
@@ -160,6 +167,6 @@
       integrity="sha384-XGqLM9+dJ+PFOMZn6IuZgRRIoxcAT5fx4eIZCx7K3O2Dj5RA7EOlJ3yOS8Jd+kiY"
       crossorigin="anonymous"
     ></script>
-    <script src="script.js?v=783877be05ee"></script>
+    <script src="script.js?v=fb3def92fdbc"></script>
   </body>
 </html>

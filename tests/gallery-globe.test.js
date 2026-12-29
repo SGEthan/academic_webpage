@@ -39,7 +39,9 @@ const body = source.slice(source.indexOf("{") + 1, source.lastIndexOf("  // ----
 const exported = "\nreturn { galleryCoordinates, groupGalleryLocations, galleryPhotoGeoJSON, galleryGlobeStyle, galleryPhotoMarkerInfo, galleryPhotoPreviewSize, initGalleryGlobe };";
 const baseStyle = { version: 8, sources: { world: { type: "vector", attribution: "OpenStreetMap · OpenMapTiles" } },
   layers: [{ id: "background", type: "background", paint: { "background-color": "white" } },
-    { id: "water", type: "fill", paint: { "fill-color": "blue" } }] };
+    { id: "water", type: "fill", source: "world", paint: { "fill-color": "blue" } },
+    { id: "label_city", type: "symbol", source: "world", minzoom: 3 },
+    { id: "highway_name", type: "symbol", source: "world", minzoom: 12 }] };
 function harness(items, { failFirst = false, reduced = false, failMap = false } = {}) {
   const elements = {};
   for (const name of ["grid-tab", "globe-tab", "grid-panel", "globe-panel", "globe-stage", "globe-map",
@@ -51,7 +53,7 @@ function harness(items, { failFirst = false, reduced = false, failMap = false } 
   class FakeMap {
     constructor(options) {
       if (failMap) throw new Error("GPU unavailable");
-      this.options = options; this.listeners = {}; this.sources = {}; this.layers = {};
+      this.options = options; this.listeners = {}; this.installStyle(options.style);
       this.zoom = options.zoom; this.center = { lng: options.center[0], lat: options.center[1] };
       this.canvas = new Element("canvas"); state.maps.push(this);
     }
@@ -74,15 +76,22 @@ function harness(items, { failFirst = false, reduced = false, failMap = false } 
       };
     }
     getSource(id) { return this.sources[id]; }
+    removeSource(id) { delete this.sources[id]; }
+    installStyle(style) {
+      this.sources = { ...style.sources };
+      this.layers = Object.fromEntries(style.layers.map((layer) => [layer.id, layer]));
+    }
     isSourceLoaded(id) { return Boolean(this.sources[id]) && !state.sourceLoading; }
     querySourceFeatures(id) { return state.sourceFeatures || this.sources[id]?.data.features || []; }
     addLayer(layer) { assert(!this.layers[layer.id], "Style reload must not duplicate overlay layers"); this.layers[layer.id] = layer; }
+    removeLayer(id) { delete this.layers[id]; }
     getLayer(id) { return this.layers[id]; }
     setPaintProperty(id, property, value) { this.layers[id].paint[property] = value; }
     setProjection(projection) { this.projection = projection; }
     setSky(sky) { this.sky = sky; }
     getCanvas() { return this.canvas; }
     getZoom() { return this.zoom; }
+    project() { return { x: 20, y: 80 }; }
     getCenter() { return this.center; }
     isMoving() { return false; }
     stop() {}
@@ -96,7 +105,7 @@ function harness(items, { failFirst = false, reduced = false, failMap = false } 
     resize() { state.resizes = (state.resizes || 0) + 1; }
     setStyle(style, options) {
       state.styleChanges.push({ style, options });
-      this.sources = {}; this.layers = {}; this.options.style = style;
+      this.installStyle(style); this.options.style = style;
       this.emit("style.load");
     }
     remove() { state.destroyed++; }
@@ -111,6 +120,11 @@ function harness(items, { failFirst = false, reduced = false, failMap = false } 
     constructor(options) { this.options = options; this.listeners = {}; state.popups.push(this); }
     on(name, callback) { (this.listeners[name] ||= []).push(callback); return this; }
     setLngLat(coordinates) { this.coordinates = coordinates; this.updates = (this.updates || 0) + 1; return this; }
+    getElement() {
+      return { offsetWidth: parseFloat(this.content.style.width) + 18,
+        offsetHeight: parseFloat(this.content.querySelector("img").style.height) + 108 };
+    }
+    setOffset(offset) { this.offset = offset; this.updates++; return this; }
     setDOMContent(content) { this.content = content; return this; }
     addTo(map) {
       this.map = map; map.options.container.appendChild(this.content);
@@ -134,6 +148,8 @@ function harness(items, { failFirst = false, reduced = false, failMap = false } 
   const motion = new Element(); motion.matches = reduced;
   const scheme = new Element(); scheme.matches = false;
   const window = new Element("window");
+  window.location = { protocol: "https:", pathname: "/gallery.html", search: "?test=1", hash: "" };
+  window.history = { replaceState(_, __, url) { state.url = url; } };
   window.devicePixelRatio = 3;
   window.matchMedia = (query) => query.includes("reduced-motion") ? motion : scheme;
   window.requestAnimationFrame = (handler) => { const id = ++state.nextFrame; state.frames.set(id, handler); return id; };
@@ -197,11 +213,21 @@ const photos = [
   const style = site.galleryGlobeStyle(baseStyle, false);
   assert(style.projection.type === "globe" && style.sources.world.attribution.includes("OpenStreetMap"), "Style must use globe projection and retain attribution");
   assert(baseStyle.layers[0].paint["background-color"] === "white", "Theme adaptation must not mutate cached provider styles");
+  const day = style.sources["earth-imagery"];
+  assert(day.type === "raster" && day.tiles[0].includes("BlueMarble_ShadedRelief_Bathymetry") &&
+    day.tiles[0].endsWith("/{z}/{y}/{x}.jpeg") && day.attribution.includes("NASA"), "Use the attributed GIBS daytime layer in WMTS row/column order");
+  const imagery = style.layers.find((layer) => layer.id === "earth-imagery");
+  const fade = imagery.paint["raster-opacity"];
+  assert(fade.at(-1) === 0 && fade.at(-2) <= imagery.maxzoom, "Imagery must fade out before street zooms");
+  assert(style.layers.find((layer) => layer.id === "label_city").minzoom >= 5 &&
+    style.layers.find((layer) => layer.id === "highway_name").minzoom === 12, "Keep labels off the horizon without bringing street labels forward");
+  assert(!baseStyle.sources["earth-imagery"] && baseStyle.layers[2].minzoom === 3, "The cached vector style must remain reusable");
 
   await h.init();
   assert(s.loads === 0 && s.styles.length === 0 && s.maps.length === 0, "Default Gallery must not load MapLibre, styles, or tiles");
   assert(!h.activePopup(), "The simplified globe must not show a photo until a marker is clicked");
   const map = await h.open();
+  assert(map.sky["sky-color"] === "#eaf0f6" && map.sky["fog-color"] === map.sky["sky-color"], "Daytime sky and fog should match the light gallery surround");
   assert(s.maps.length === 1 && map.projection.type === "globe", "Opening Globe must lazily create a real globe projection");
   assert(map.options.maxZoom === 19 && map.options.pixelRatio === 2 && map.options.cooperativeGestures, "Map must support street-level zoom with capped DPR and cooperative gestures");
   assert(map.sources["gallery-photos"].data.features.length === 4 && map.sources["gallery-photos"].cluster, "Native clusters must count every photo, not fixed regional groups");
@@ -214,6 +240,7 @@ const photos = [
   assert(s.markers.length === markerCount, "Rendering/rotation must reuse photo cards instead of recreating them");
   assert(map.control.position === "bottom-right", "Provider attribution must remain visible");
   assert(e["gallery-grid-panel"].hidden, "Globe must hide the regular photo grid");
+  assert(s.url === "/gallery.html?test=1#globe", "Globe links should preserve the query and open the same view");
   h.flush(20); assert(s.frames.size === 1, "Auto-rotation must have exactly one RAF loop, including moveend callbacks");
   const nearbyMarker = h.activeMarkers().find((marker) => marker.options.element.getAttribute("data-photo-id") === "2");
   const initialZoom = map.zoom;
@@ -262,6 +289,16 @@ const photos = [
   e["gallery-globe-stage"].getBoundingClientRect = () => ({ width: 300, height: 300 });
   s.resize();
   assert(parseFloat(clusterPreview.content.style.width) <= 252 && parseFloat(clusterPreview.content.querySelector("img").style.height) <= 180, "An open preview must adapt when the map becomes smaller");
+  const checkPopupBounds = () => {
+    const frame = clusterPreview.getElement();
+    const x = 20 + clusterPreview.offset[0], y = 80 + clusterPreview.offset[1];
+    assert(clusterPreview.options.anchor === "center" && x >= frame.offsetWidth / 2 && x + frame.offsetWidth / 2 <= 300, "Preview must stay inside the map horizontally");
+    assert(y >= frame.offsetHeight / 2 && y + frame.offsetHeight / 2 <= 300 - 44, "Preview must leave room for navigation and map attribution");
+  };
+  checkPopupBounds();
+  await clusterPreview.content.querySelectorAll("button")[1].fire("click");
+  checkPopupBounds();
+  await clusterPreview.content.querySelectorAll("button")[2].fire("click");
   e["gallery-globe-stage"].getBoundingClientRect = () => ({ width: 560, height: 560 });
   await clusterPreview.content.fire("keydown", { key: "ArrowLeft", preventDefault() {}, stopPropagation() {} });
   assert(clusterPreview.content.querySelector("img").alt === "Alpha", "Arrow keys must navigate the group without rotating the map");
@@ -282,11 +319,18 @@ const photos = [
   s.intersection([{ isIntersecting: true }]);
   await map.emit("zoomstart", { originalEvent: {} }); assert(s.frames.size === 0, "Native zoom gestures must pause rotation");
   await e["gallery-grid-tab"].fire("click"); h.flush(); assert(s.frames.size === 0, "Gallery tab must suspend Globe rotation");
+  assert(s.url === "/gallery.html?test=1", "Returning to Photos should clear the globe fragment");
   await e["gallery-globe-tab"].fire("click"); assert(s.maps.length === 1 && s.loads === 1, "Returning to Globe must reuse its instance");
   await h.activeMarkers().find((marker) => marker.options.element.getAttribute("data-photo-id") === "2").options.element.fire("click");
   h.document.documentElement.setAttribute("data-theme", "dark"); await s.themeChange();
   assert(!h.activePopup() && s.styleChanges.length === 1 && map.getSource("gallery-photos") && h.activeMarkers().length === 4, "Theme reload must dismiss the preview and restore markers/source without duplicates");
   assert(s.styleChanges[0].style.layers[0].paint["background-color"] === "#252b3b", "Dark theme must use the dark basemap");
+  assert(map.getSource("earth-imagery").tiles[0].includes("VIIRS_CityLights_2012"), "Dark mode should load the night lights composite");
+  assert(map.sky["sky-color"] === "#101b30" && map.sky["fog-color"] === map.sky["sky-color"], "Switching to night imagery should also switch the sky and fog");
+  await map.emit("error", { sourceId: "earth-imagery" });
+  assert(!map.getSource("earth-imagery") && !map.getLayer("earth-ocean") && !map.getLayer("earth-imagery") &&
+    map.getLayer("water") && map.getSource("gallery-photos") && h.activeMarkers().length === 4,
+    "An imagery failure must leave the vector map and all photo markers usable");
   await e["gallery-globe-reset"].fire("click"); await e["gallery-globe-rotate"].fire("click");
   h.motion.matches = true; await h.motion.fire("change"); assert(s.frames.size === 0, "Reduced-motion changes must stop automatic rotation");
   await map.emit("webglcontextlost"); assert(e["gallery-globe-zoom-in"].disabled, "Lost graphics context must disable controls");

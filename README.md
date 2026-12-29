@@ -68,11 +68,21 @@ Upload everything inside `_deploy` to your school homepage server.
 
 ## Photo globe and GPS
 
-Full Gallery has **Gallery / Globe** views. The floating, zoomable globe uses
-locally vendored [MapLibre GL JS 5.24.0](https://maplibre.org/) and
-[OpenFreeMap](https://openfreemap.org/) Positron/Dark vector basemaps. The library,
-CSS, map style, fonts, and tiles load only when Globe is selected. No API key,
-account, or framework is required; provider attribution remains visible.
+Full Gallery has **Photos / Globe** views. Photos groups consecutive images into
+equal-height rows while preserving their aspect ratios and the shuffled order.
+Select a photo to open the viewer. Use the arrow keys, buttons, or a horizontal
+swipe to move through the collection. Link directly to the globe with
+`gallery.html#globe`. Gallery uses a mist-blue background in Light and a deep
+navy background in Dark. Auto follows the system color scheme. Globe adds a
+soft radial gradient behind the Earth.
+
+The floating, zoomable globe runs on locally vendored [MapLibre GL JS 5.24.0](https://maplibre.org/).
+The overview uses [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) imagery.
+Light mode shows [Blue Marble with shaded land and ocean relief](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/).
+Dark mode shows [NASA/NOAA VIIRS city lights from 2012](https://science.nasa.gov/earth/earth-observatory/night-lights-2012-the-black-marble-79803/).
+Both are historical composites. Zooming in reveals detailed [OpenFreeMap](https://openfreemap.org/)
+Positron/Dark vector maps. The globe loads its library, CSS, fonts, styles, and
+tiles only when selected. No API key or account is required.
 
 Drag or use arrow keys to explore. Use the +/− buttons, Ctrl/⌘ + scroll, or
 two-finger pinch to zoom from the complete Earth down to streets. Photo clusters
@@ -119,11 +129,11 @@ pairs are filled only if EXIF GPS exists; locations are never guessed from text.
 Set `"gps": null` to explicitly exclude a photo from Globe, even on future rebuilds.
 
 **Privacy:** publishing the manifest makes its exact coordinates public. Review
-them before deploying. Rendering runs in the browser. OpenFreeMap receives normal
-map style/font/tile requests for the visible area; photos and the gallery manifest
-are not uploaded to it. No geolocation permission, visitor-location lookup, or
-reverse-geocoding service is used. The public tile service is an external
-dependency and has no availability guarantee.
+them before deploying. Rendering runs in the browser. OpenFreeMap receives map
+style, font and tile requests. NASA GIBS receives imagery tile requests for the
+visible area. Neither service receives the photos or gallery manifest.
+No geolocation permission, visitor-location lookup, or reverse-geocoding service
+is used. The vector map remains available if the imagery service fails.
 
 ### Local GPS annotation studio
 

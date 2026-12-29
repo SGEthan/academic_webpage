@@ -298,9 +298,15 @@ const lightbox = elements.lightbox = new Element();
 const backdrop = new Element();
 backdrop.className = "lightbox-backdrop";
 lightbox.appendChild(backdrop);
-const lightboxImage = elements["lightbox-image"] = new Element("img");
+let lightboxImage = null;
 const lightboxCaption = elements["lightbox-caption"] = new Element("p");
+const lightboxPosition = elements["lightbox-position"] = new Element("span");
 for (const id of ["lightbox-close", "lightbox-prev", "lightbox-next"]) elements[id] = new Element("button");
+elements["lightbox-next"].before = (image) => {
+  assert(!lightboxImage && image.src && image.alt, "The viewer must attach a single populated image on first open");
+  lightboxImage = image;
+  image.isConnected = true;
+};
 const lightboxTriggers = ["Kyoto, Japan", "", "<b>Location text</b>"].map((description, i) => {
   const trigger = new Element("button");
   trigger.className = "gallery-trigger";
@@ -313,8 +319,22 @@ const lightboxTriggers = ["Kyoto, Japan", "", "<b>Location text</b>"].map((descr
 });
 documentStub.querySelectorAll = (selector) => selector === ".gallery-trigger" ? lightboxTriggers : [];
 const testLightboxApi = site.initGalleryLightbox();
+assert(!lightboxImage, "An unopened lightbox should not render an empty image");
 documentStub.fire("click", { target: lightboxTriggers[0], defaultPrevented: false });
 assert(!lightboxCaption.hidden && lightboxCaption.textContent === "Kyoto, Japan", "Lightbox should display the photo's location");
+assert(lightboxPosition.textContent === "1 / 3", "The viewer should start at the selected photo");
+function swipeImage(dx, dy, fingers = 1) {
+  lightboxImage.fire("touchstart", { touches: Array(fingers).fill({ clientX: 120, clientY: 120 }) });
+  lightboxImage.fire("touchend", { changedTouches: [{ clientX: 120 + dx, clientY: 120 + dy }] });
+}
+swipeImage(-80, 5, 2);
+swipeImage(-15, 3);
+swipeImage(-60, 95);
+assert(lightboxPosition.textContent === "1 / 3", "Pinching, tapping and vertical movement should not change the photo");
+swipeImage(90, 10);
+assert(lightboxPosition.textContent === "3 / 3" && lightboxImage.src === "photo-2.webp", "Swiping right should loop to the previous image");
+swipeImage(-90, 10);
+assert(lightboxPosition.textContent === "1 / 3" && lightboxImage.src === "photo-0.webp", "Swiping left should loop to the next image");
 elements["lightbox-next"].fire("click");
 assert(lightboxCaption.hidden && lightboxCaption.textContent === "", "Lightbox should hide empty descriptions instead of showing filenames");
 elements["lightbox-next"].fire("click");
@@ -322,6 +342,7 @@ assert(lightboxCaption.textContent === "<b>Location text</b>" && lightboxCaption
 elements["lightbox-prev"].fire("click");
 assert(lightboxCaption.hidden, "Lightbox description visibility should update in either direction");
 elements["lightbox-close"].fire("click");
+assert(documentStub.activeElement === lightboxTriggers[0], "Dismissal should restore focus to the photo even when clicking did not focus it");
 assert(testLightboxApi.openBySrc("photo-0.webp") && lightboxImage.src === "photo-0.webp", "Map selections should open the right photo regardless of DOM order");
 elements["lightbox-close"].fire("click");
 assert(!testLightboxApi.openBySrc("unknown.webp"), "Unknown map photos must not open an unrelated image");
